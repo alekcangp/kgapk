@@ -57,6 +57,7 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+KEYSTORE_INFO.txt
 
 # External native build folder
 .externalNativeBuild

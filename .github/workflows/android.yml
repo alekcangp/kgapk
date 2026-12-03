@@ -61,15 +61,16 @@ jobs:
           KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
         run: |
           set -e
-          cd android
           echo "$KEYSTORE_STORE_FILE" | base64 --decode > kgsport-release.keystore
-          cat > keystore.properties <<EOF
-          storeFile=kgsport-release.keystore
+          cat > android/keystore.properties <<EOF
+          storeFile=../../kgsport-release.keystore
           storePassword=${KEYSTORE_STORE_PASSWORD}
           keyAlias=${KEYSTORE_KEY_ALIAS}
           keyPassword=${KEYSTORE_KEY_PASSWORD}
           EOF
-          ls -l kgsport-release.keystore keystore.properties
+          keytool -list -keystore kgsport-release.keystore \
+            -storepass "$KEYSTORE_STORE_PASSWORD" -alias "$KEYSTORE_KEY_ALIAS" > /dev/null
+          ls -l kgsport-release.keystore android/keystore.properties
 
       - name: Build APK
         run: |
