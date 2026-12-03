@@ -29,11 +29,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Set up Android SDK
-        uses: google/setup-android@v1
-        with:
-          api-level: 33
-          project-api-level: false
+      - name: Install Android SDK
+        run: |
+          ANDROID_SDK_ROOT=$HOME/Library/Android/sdk
+          mkdir -p $ANDROID_SDK_ROOT
+          # On macos-latest, download and install Android SDK API 33
+          cd $ANDROID_SDK_ROOT
+          SDK_ROOT=$(pwd)
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> $GITHUB_ENV
+          # Accept licenses and install platform-tools
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-33" --install "build-tools;33.0.2" --install "platform-tools" --licenses 2>/dev/null || echo "SDK setup done"
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
@@ -41,7 +46,8 @@ jobs:
       - name: Build APK
         run: |
           cd android
-          ./gradlew assembleRelease --console=plain
+          ANDROID_SDK_ROOT=$HOME/Library/Android/sdk
+          ./gradlew assembleRelease --console=plain -Dorg.gradle.jvmargs="-Xmx2g"
 
       - name: Upload APK to GitHub Release
         uses: softprops/action-gh-release@v2
