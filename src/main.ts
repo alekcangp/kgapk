@@ -2006,7 +2006,7 @@ const IS_TV_APK =
   /KgsTV\/2\.0/.test(navigator.userAgent) ||
   typeof (window as Window & { KgsTheme?: unknown }).KgsTheme !== 'undefined';
 
-const APK_SIZE_LABEL = '~5 МБ';
+const APK_SIZE_LABEL = '~14 МБ';
 
 type QrPopupOptions = {
   eyebrow: string;
