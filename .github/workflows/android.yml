@@ -6,7 +6,7 @@ on:
 
 jobs:
   build-and-release:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository
@@ -28,17 +28,20 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Find and setup gradlew
+      - name: Find gradlew (macOS robust search)
         run: |
-          # Find gradlew anywhere in the repository
-          GRADLE_PATH=$(find . -name "gradlew" -type f 2>/dev/null | head -1)
-          if [ -n "$GRADLE_PATH" ]; then
-            chmod +x "$GRADLE_PATH"
-            # Extract just the gradlew name for the next step
-            echo "GRADLE_PATH=$GRADLE_PATH" >> $GITHUB_ENV
+          # Search multiple possible locations
+          if [ -f "./android/gradlew" ]; then
+            chmod +x ./android/gradlew
+            echo "GRADLE_PATH=./android/gradlew" >> $GITHUB_ENV
+          elif [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            echo "GRADLE_PATH=./gradlew" >> $GITHUB_ENV
           else
-            echo "::error ::Cannot find gradlew in repository"
-            exit 1
+            find . -name "gradlew" -type f 2>/dev/null | head -1 | while read f; do
+              chmod +x "$f"
+              echo "GRADLE_PATH=$f" >> $GITHUB_ENV
+            done
           fi
 
       - name: Build APK
