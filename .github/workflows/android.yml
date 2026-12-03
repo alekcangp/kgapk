@@ -15,9 +15,6 @@ jobs:
       - name: Install Node.js dependencies
         run: npm install
 
-      - name: Build web app
-        run: npx vite build --mode app
-
       - name: Sync web assets to Capacitor
         run: npx cap sync
 
