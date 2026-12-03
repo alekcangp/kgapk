@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
@@ -50,6 +53,21 @@ jobs:
             done
           fi
 
+      - name: Restore signing keystore
+        env:
+          KEYSTORE_STORE_FILE: ${{ secrets.KEYSTORE_STORE_FILE }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: |
+          set -e
+          cd android
+          echo "$KEYSTORE_STORE_FILE" | base64 --decode > kgsport-release.keystore
+          printf 'storeFile=kgsport-release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$KEYSTORE_STORE_PASSWORD" "$KEYSTORE_KEY_ALIAS" "$KEYSTORE_KEY_PASSWORD" \
+            > keystore.properties
+          ls -l kgsport-release.keystore keystore.properties
+
       - name: Build APK
         run: |
           cd android
@@ -58,9 +76,10 @@ jobs:
       - name: Upload APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          file: android/app/build/outputs/apk/release/app-release.apk
+          files: android/app/build/outputs/apk/release/app-release.apk
           tag_name: v2.1.0
           name: Release v2.1.0
           token: ${{ secrets.GITHUB_TOKEN }}
-          overwrite: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
           generate_release_notes: false
