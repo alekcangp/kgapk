@@ -1,0 +1,8 @@
+{
+  "appId": "ru.krutayagorka.tv",
+  "appName": "Крутая горка",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
