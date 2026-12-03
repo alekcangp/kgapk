@@ -33,12 +33,19 @@ jobs:
         run: |
           ANDROID_SDK_ROOT=$HOME/Library/Android/sdk
           mkdir -p $ANDROID_SDK_ROOT
-          # On macos-latest, download and install Android SDK API 33
           cd $ANDROID_SDK_ROOT
           SDK_ROOT=$(pwd)
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> $GITHUB_ENV
-          # Accept licenses and install platform-tools
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-33" --install "build-tools;33.0.2" --install "platform-tools" --licenses 2>/dev/null || echo "SDK setup done"
+          # Install platform-tools and build-tools
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" --install "build-tools;33.0.2" --licenses 2>/dev/null || echo "SDK tools installed"
+
+      - name: Find and setup gradlew
+        run: |
+          ANDROID_SDK_ROOT=$HOME/Library/Android/sdk
+          # Accept licenses
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses 2>/dev/null
+          # Try to find gradlew in the repo
+          ls -la android/gradlew 2>/dev/null || find . -name "gradlew" -type f 2>/dev/null | head -5
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
@@ -46,8 +53,7 @@ jobs:
       - name: Build APK
         run: |
           cd android
-          ANDROID_SDK_ROOT=$HOME/Library/Android/sdk
-          ./gradlew assembleRelease --console=plain -Dorg.gradle.jvmargs="-Xmx2g"
+          ./gradlew assembleRelease --console=plain
 
       - name: Upload APK to GitHub Release
         uses: softprops/action-gh-release@v2
