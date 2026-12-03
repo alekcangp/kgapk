@@ -6,7 +6,7 @@ on:
 
 jobs:
   build-and-release:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -17,35 +17,9 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: gradle
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Install Android SDK
-        run: |
-          ANDROID_SDK_ROOT=$HOME/Library/Android/sdk
-          mkdir -p $ANDROID_SDK_ROOT
-          cd $ANDROID_SDK_ROOT
-          SDK_ROOT=$(pwd)
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> $GITHUB_ENV
-          # Install platform-tools and build-tools
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" --install "build-tools;33.0.2" --licenses 2>/dev/null || echo "SDK tools installed"
-
-      - name: Find and setup gradlew
-        run: |
-          ANDROID_SDK_ROOT=$HOME/Library/Android/sdk
-          # Accept licenses
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses 2>/dev/null
-          # Try to find gradlew in the repo
-          ls -la android/gradlew 2>/dev/null || find . -name "gradlew" -type f 2>/dev/null | head -5
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
