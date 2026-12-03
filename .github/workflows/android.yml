@@ -63,9 +63,12 @@ jobs:
           set -e
           cd android
           echo "$KEYSTORE_STORE_FILE" | base64 --decode > kgsport-release.keystore
-          printf 'storeFile=kgsport-release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$KEYSTORE_STORE_PASSWORD" "$KEYSTORE_KEY_ALIAS" "$KEYSTORE_KEY_PASSWORD" \
-            > keystore.properties
+          cat > keystore.properties <<EOF
+          storeFile=kgsport-release.keystore
+          storePassword=${KEYSTORE_STORE_PASSWORD}
+          keyAlias=${KEYSTORE_KEY_ALIAS}
+          keyPassword=${KEYSTORE_KEY_PASSWORD}
+          EOF
           ls -l kgsport-release.keystore keystore.properties
 
       - name: Build APK
