@@ -6,11 +6,20 @@ on:
 
 jobs:
   build-and-release:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install Node.js dependencies
+        run: bun install
+
+      - name: Build web app
+        run: npx vite build --mode app
+
+      - name: Sync web assets to Capacitor
+        run: npx cap sync
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -28,7 +37,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Find gradlew (macOS robust search)
+      - name: Find gradlew (robust)
         run: |
           # Search multiple possible locations
           if [ -f "./android/gradlew" ]; then
