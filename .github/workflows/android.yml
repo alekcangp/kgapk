@@ -1,8 +1,7 @@
-name: Android CI
+name: Android release
 
+# Сборка запускается только вручную: пуш в репозиторий ничего не собирает.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -28,9 +27,8 @@ jobs:
         with:
           ref: main
 
-      # ---- manual release only: pull fresh web code from kgsport ----
+      # ---- pull fresh web code from kgsport ----
       - name: Checkout kgsport (web source)
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@v4
         with:
           repository: alekcangp/kgsport
@@ -38,7 +36,6 @@ jobs:
           path: web
 
       - name: Normalize version
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set -e
           V="${{ inputs.version }}"
@@ -47,12 +44,10 @@ jobs:
           echo "TAG=v$V" >> $GITHUB_ENV
 
       - name: Build web app from kgsport
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/setup-node@v4
         with:
           node-version: '24'
       - name: Install & build web app
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set -e
           cd web
@@ -62,7 +57,6 @@ jobs:
           echo "WEB_SUBJECT=$(git log -1 --format=%s)" >> $GITHUB_ENV
 
       - name: Refresh www from web/dist
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set -e
           rm -rf www
@@ -71,7 +65,6 @@ jobs:
           find www -maxdepth 2 -type f | sort | head -30
 
       - name: Guard - APK-only assets and markers present
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set -e
           for p in www/index.html www/manifest.webmanifest www/sw.js www/tracks.json www/icons/icon-192.png; do
@@ -87,24 +80,12 @@ jobs:
           echo "Guard OK - all required files and APK/TV markers present in www."
 
       - name: Bump Android version
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set -e
           sed -i -E "s/^([[:space:]]*versionCode[[:space:]]+)[0-9]+/\1${{ github.run_number }}/" android/app/build.gradle
           sed -i -E "s/^([[:space:]]*versionName[[:space:]]+)'[^']*'/\1'${{ env.VERSION }}'/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
 
-      # Каждый push-билд получает уникальный versionCode, иначе артефакт
-      # собирается с номером прошлого релиза. run_number растёт монотонно
-      # для всех запусков, поэтому конфликтов с release-сборками нет.
-      - name: Bump versionCode (push builds)
-        if: github.event_name == 'push'
-        run: |
-          set -e
-          sed -i -E "s/^([[:space:]]*versionCode[[:space:]]+)[0-9]+/\1${{ github.run_number }}/" android/app/build.gradle
-          grep -n "versionCode" android/app/build.gradle
-
-      # ---- common to both paths ----
       - name: Install Node.js dependencies (Capacitor)
         run: npm install
 
@@ -167,7 +148,6 @@ jobs:
           ./gradlew assembleRelease --console=plain
 
       - name: Commit updated web assets
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set -e
           git config user.name "github-actions[bot]"
@@ -180,17 +160,7 @@ jobs:
             git push
           fi
 
-      - name: Upload APK (push builds)
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Upload APK to GitHub Release
-        if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           files: android/app/build/outputs/apk/release/app-release.apk
