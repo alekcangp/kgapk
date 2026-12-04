@@ -1,9 +1,12 @@
 package ru.krutayagorka.tv;
 
+import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -24,6 +27,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -34,7 +40,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -211,8 +216,54 @@ public class MainActivity extends BridgeActivity {
         target.delete();
     }
 
-    @SuppressWarnings("deprecation") // getExternalStoragePublicDirectory используется только на Android <= 9
+    private static final int REQUEST_WRITE_DOWNLOADS = 4211;
+    private String pendingDownloadUrl;
+    private String pendingDownloadDisposition;
+
+    /**
+     * Android 6–9 пишут в общую папку «Загрузки» только с выданным в рантайме
+     * WRITE_EXTERNAL_STORAGE: спрашиваем разрешение, а без него отдаём файл
+     * через FileProvider (диалог «Поделиться»).
+     */
     private void saveDownload(String url, String contentDisposition) {
+        if (needsLegacyWritePermission()) {
+            pendingDownloadUrl = url;
+            pendingDownloadDisposition = contentDisposition;
+            runOnUiThread(() -> ActivityCompat.requestPermissions(
+                this,
+                new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE },
+                REQUEST_WRITE_DOWNLOADS
+            ));
+            return;
+        }
+        storeDownload(url, contentDisposition);
+    }
+
+    private boolean needsLegacyWritePermission() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+            && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_WRITE_DOWNLOADS) return;
+        String url = pendingDownloadUrl;
+        String contentDisposition = pendingDownloadDisposition;
+        pendingDownloadUrl = null;
+        pendingDownloadDisposition = null;
+        if (url == null) return;
+        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        new Thread(() -> {
+            if (granted) storeDownload(url, contentDisposition);
+            else shareDownload(url, contentDisposition);
+        }).start();
+    }
+
+    @SuppressWarnings("deprecation") // getExternalStoragePublicDirectory используется только на Android <= 9
+    private void storeDownload(String url, String contentDisposition) {
         String fileName = fileNameFrom(url, contentDisposition);
         String mime = mimeTypeFor(fileName);
         try {
@@ -235,6 +286,30 @@ public class MainActivity extends BridgeActivity {
                 }
             }
             toast("Файл сохранён: " + storedName + " (" + where + ")");
+        } catch (Exception e) {
+            toast("Не удалось сохранить " + fileName);
+        }
+    }
+
+    /** Без разрешения на запись отдаём файл из кэша через системный диалог. */
+    private void shareDownload(String url, String contentDisposition) {
+        String fileName = fileNameFrom(url, contentDisposition);
+        try {
+            File dir = new File(getCacheDir(), "downloads");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("Не удалось создать папку");
+            File file = new File(dir, fileName);
+            try (InputStream src = openStream(url); OutputStream dst = new FileOutputStream(file)) {
+                copy(src, dst);
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND)
+                .setType(mimeTypeFor(fileName))
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            runOnUiThread(() -> {
+                startActivity(Intent.createChooser(send, "Сохранить трек"));
+                toast("Файл готов: " + fileName);
+            });
         } catch (Exception e) {
             toast("Не удалось сохранить " + fileName);
         }
@@ -316,8 +391,10 @@ public class MainActivity extends BridgeActivity {
             }
         }
         if (name == null || name.isEmpty()) {
+            // getLastPathSegment уже отдаёт раскодированный сегмент: повторный
+            // URLDecoder.decode ломал имена с «%» (IllegalArgumentException).
             String segment = Uri.parse(url).getLastPathSegment();
-            if (segment != null) name = URLDecoder.decode(segment);
+            if (segment != null) name = segment;
         }
         if (name == null || name.isEmpty()) name = "track.gpx";
         return name.replaceAll("[\\\\/:*?\"<>|]", "_");
