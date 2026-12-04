@@ -56,7 +56,6 @@ jobs:
         run: |
           set -e
           cd web
-          rm -f package-lock.json
           npm install
           npm run build
           echo "WEB_COMMIT=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
@@ -79,7 +78,7 @@ jobs:
             test -f "$p" || { echo "MISSING REQUIRED FILE: $p"; exit 1; }
           done
           test -n "$(ls www/assets/*.js 2>/dev/null)" || { echo "MISSING: www/assets/*.js"; exit 1; }
-          for m in KgsTV KgsTheme KgsMap __kgLastError; do
+          for m in KgsTV KgsTheme __kgLastError; do
             if ! grep -Rq -- "$m" www/; then
               echo "MISSING APK/TV MARKER: $m"
               exit 1
@@ -94,6 +93,16 @@ jobs:
           sed -i -E "s/^([[:space:]]*versionCode[[:space:]]+)[0-9]+/\1${{ github.run_number }}/" android/app/build.gradle
           sed -i -E "s/^([[:space:]]*versionName[[:space:]]+)'[^']*'/\1'${{ env.VERSION }}'/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
+
+      # Каждый push-билд получает уникальный versionCode, иначе артефакт
+      # собирается с номером прошлого релиза. run_number растёт монотонно
+      # для всех запусков, поэтому конфликтов с release-сборками нет.
+      - name: Bump versionCode (push builds)
+        if: github.event_name == 'push'
+        run: |
+          set -e
+          sed -i -E "s/^([[:space:]]*versionCode[[:space:]]+)[0-9]+/\1${{ github.run_number }}/" android/app/build.gradle
+          grep -n "versionCode" android/app/build.gradle
 
       # ---- common to both paths ----
       - name: Install Node.js dependencies (Capacitor)

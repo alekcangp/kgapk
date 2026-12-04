@@ -1,5 +1,8 @@
-# Add project specific ProGuard rules here.
--keep class org.maplibre.android.** { *; }
--keep class org.maplibre.gl.** { *; }
--keepclassmembers class org.maplibre.android.** { *; }
--dontwarn org.maplibre.android.**
+# Project-specific ProGuard/R8 rules.
+#
+# Карта рисуется веб-частью внутри системного WebView, нативного MapLibre SDK
+# в APK нет — дополнительных -keep правил для сторонних библиотек не требуется.
+# Файл оставлен, потому что на него ссылается android/app/build.gradle.
+#
+# Если появятся рефлексия/JS-интерфейсы (@JavascriptInterface), правила для них
+# добавляются сюда.

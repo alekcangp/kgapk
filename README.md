@@ -54,8 +54,12 @@ cd android
 
 ```
 kgapk/
-├── android/    # Android-проект (Gradle), оболочка WebView
-├── src/        # Исходники веб-интерфейса
-├── www/        # Готовые веб-ассеты, попадают в APK
-└── scripts/    # Скрипт сборки релиза
+├── android/               # Android-проект (Gradle), оболочка WebView
+├── www/                   # Собранные веб-ассеты (webDir, попадают в APK)
+├── package.json           # Capacitor CLI для `npx cap sync`
+└── capacitor.config.json
 ```
+
+Исходники веб-интерфейса живут в отдельном репозитории
+[`alekcangp/kgsport`](https://github.com/alekcangp/kgsport): там выполняется
+`npm run build`, а готовый `dist` копируется сюда в `www`.

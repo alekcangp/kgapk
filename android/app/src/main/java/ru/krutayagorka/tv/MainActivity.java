@@ -2,6 +2,7 @@ package ru.krutayagorka.tv;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -22,6 +23,8 @@ import android.webkit.WebView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
+
 import com.getcapacitor.BridgeActivity;
 
 import java.io.File;
@@ -41,6 +44,29 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         clearStaleWebCache();
         super.onCreate(savedInstanceState);
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView == null) {
+                    leaveApp();
+                    return;
+                }
+                webView.evaluateJavascript(
+                    "(function(){try{return window.KgsBack?window.KgsBack():'exit'}catch(e){return 'exit'}})()",
+                    value -> {
+                        if (value != null && value.contains("handled")) return;
+                        runOnUiThread(this::leaveApp);
+                    }
+                );
+            }
+
+            private void leaveApp() {
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+        });
 
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView == null) {
@@ -89,6 +115,9 @@ public class MainActivity extends BridgeActivity {
     private TextView diagnosticsView;
 
     private void installDiagnostics(WebView webView) {
+        // Диагностический оверлей нужен только для отладки на проблемных WebView.
+        // В релизе он не должен перекрывать интерфейс, если страница не отрисовалась.
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
         final int chromium = chromiumMajor(webView.getSettings().getUserAgentString());
         if (chromium <= 0 || chromium >= DIAGNOSTICS_MAX_CHROMIUM
                 || !(webView.getParent() instanceof ViewGroup)) return;
@@ -182,6 +211,7 @@ public class MainActivity extends BridgeActivity {
         target.delete();
     }
 
+    @SuppressWarnings("deprecation") // getExternalStoragePublicDirectory используется только на Android <= 9
     private void saveDownload(String url, String contentDisposition) {
         String fileName = fileNameFrom(url, contentDisposition);
         String mime = mimeTypeFor(fileName);
@@ -193,13 +223,15 @@ public class MainActivity extends BridgeActivity {
                     storedName = saveToMediaStore(src, fileName, mime);
                     where = "Загрузки";
                 } else {
-                    File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    // Android 9 и ниже: пишем в публичную папку «Загрузки», чтобы файл
+                    // был виден в файловом менеджере, а не в приватном каталоге приложения.
+                    File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                     if (dir == null) throw new IOException("Недоступна папка загрузок");
                     if (!dir.exists() && !dir.mkdirs()) throw new IOException("Не удалось создать папку");
                     File file = new File(dir, fileName);
                     try (OutputStream dst = new FileOutputStream(file)) { copy(src, dst); }
                     storedName = file.getName();
-                    where = file.getAbsolutePath();
+                    where = "Загрузки";
                 }
             }
             toast("Файл сохранён: " + storedName + " (" + where + ")");
@@ -256,12 +288,19 @@ public class MainActivity extends BridgeActivity {
             return getAssets().open("public" + path);
         }
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(10_000);
+        connection.setReadTimeout(30_000);
         String cookie = CookieManager.getInstance().getCookie(url);
         if (cookie != null) connection.setRequestProperty("Cookie", cookie);
-        connection.connect();
-        int code = connection.getResponseCode();
-        if (code < 200 || code >= 300) { connection.disconnect(); throw new IOException("HTTP " + code); }
-        return connection.getInputStream();
+        try {
+            connection.connect();
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
+            return connection.getInputStream();
+        } catch (IOException e) {
+            connection.disconnect();
+            throw e;
+        }
     }
 
     private static String fileNameFrom(String url, String contentDisposition) {
@@ -301,20 +340,9 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    public void onBackPressed() {
-        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-        if (webView == null) { finishAfterBack(); return; }
-        webView.evaluateJavascript(
-            "(function(){try{return window.KgsBack?window.KgsBack():'exit'}catch(e){return 'exit'}})()",
-            value -> {
-                if (value != null && value.contains("handled")) return;
-                runOnUiThread(this::finishAfterBack);
-            }
-        );
-    }
-
-    private void finishAfterBack() {
-        super.onBackPressed();
+    protected void onDestroy() {
+        removeDiagnostics();
+        super.onDestroy();
     }
 
     private void toast(String message) {
