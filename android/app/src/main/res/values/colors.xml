@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Свои значения вместо цветов из библиотеки Capacitor: иначе смена
+         версии @capacitor/android может уронить линковку ресурсов. -->
+    <color name="colorPrimary">#102536</color>
+    <color name="colorPrimaryDark">#0A1826</color>
+    <color name="colorAccent">#F3F1E8</color>
+</resources>

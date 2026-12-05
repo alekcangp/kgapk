@@ -307,7 +307,14 @@ public class MainActivity extends BridgeActivity {
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             runOnUiThread(() -> {
-                startActivity(Intent.createChooser(send, "Сохранить трек"));
+                // startActivity выполняется уже после try/catch, поэтому ловим
+                // отсутствие обработчиков отдельно: на TV их может не быть.
+                try {
+                    startActivity(Intent.createChooser(send, "Сохранить трек"));
+                } catch (Exception e) {
+                    toast("Не удалось открыть «Поделиться»: " + fileName);
+                    return;
+                }
                 toast("Файл готов: " + fileName);
             });
         } catch (Exception e) {
@@ -379,17 +386,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private static String fileNameFrom(String url, String contentDisposition) {
-        String name = null;
-        if (contentDisposition != null) {
-            String marker = "filename=";
-            int index = contentDisposition.toLowerCase().indexOf(marker);
-            if (index >= 0) {
-                name = contentDisposition.substring(index + marker.length()).trim();
-                if (name.length() > 1 && name.startsWith("\"") && name.endsWith("\"")) {
-                    name = name.substring(1, name.length() - 1);
-                }
-            }
-        }
+        String name = fileNameFromDisposition(contentDisposition);
         if (name == null || name.isEmpty()) {
             // getLastPathSegment уже отдаёт раскодированный сегмент: повторный
             // URLDecoder.decode ломал имена с «%» (IllegalArgumentException).
@@ -398,6 +395,40 @@ public class MainActivity extends BridgeActivity {
         }
         if (name == null || name.isEmpty()) name = "track.gpx";
         return name.replaceAll("[\\\\/:*?\"<>|]", "_");
+    }
+
+    /**
+     * Имя из Content-Disposition. Понимает filename*=UTF-8''… (RFC 5987) и
+     * отбрасывает хвостовые параметры после ';', иначе они попадали в имя файла.
+     */
+    private static String fileNameFromDisposition(String contentDisposition) {
+        if (contentDisposition == null) return null;
+        String lower = contentDisposition.toLowerCase();
+        int extended = lower.indexOf("filename*=");
+        if (extended >= 0) {
+            String value = parameterAt(contentDisposition, extended + "filename*=".length());
+            int marker = value.indexOf("''");
+            if (marker > 0) value = value.substring(marker + 2);
+            return Uri.decode(value);
+        }
+        int plain = lower.indexOf("filename=");
+        if (plain < 0) return null;
+        String value = parameterAt(contentDisposition, plain + "filename=".length());
+        if (value.length() > 1 && value.startsWith("\"") && value.endsWith("\"")) {
+            value = value.substring(1, value.length() - 1);
+        }
+        return value;
+    }
+
+    /** Значение параметра заголовка: до ';' либо до закрывающей кавычки. */
+    private static String parameterAt(String source, int from) {
+        String rest = source.substring(from).trim();
+        if (rest.startsWith("\"")) {
+            int end = rest.indexOf('"', 1);
+            if (end > 0) return rest.substring(1, end);
+        }
+        int semi = rest.indexOf(';');
+        return (semi >= 0 ? rest.substring(0, semi) : rest).trim();
     }
 
     private static String mimeTypeFor(String fileName) {
