@@ -30,7 +30,7 @@
 3. Установите и запустите.
 
 ```bash
-adb install -r app-release.apk
+adb install -r kgsport.apk
 ```
 
 ---
@@ -44,7 +44,9 @@ cd android
 ./gradlew assembleRelease --console=plain
 ```
 
-Готовый файл: `android/app/build/outputs/apk/release/app-release.apk`.
+Готовый файл: `android/app/build/outputs/apk/release/app-release.apk`
+(без `android/keystore.properties` — `app-release-unsigned.apk`, ставить нельзя).
+В релиз на GitHub ассет загружается под именем `kgsport.apk`.
 
 Для подписи используется `android/keystore.properties` — файл не хранится в репозитории.
 

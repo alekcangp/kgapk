@@ -147,6 +147,14 @@ jobs:
           cd android
           ./gradlew assembleRelease --console=plain
 
+      - name: Rename APK to kgsport.apk
+        run: |
+          set -e
+          SRC=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$SRC" || { echo "MISSING APK: $SRC"; ls -l android/app/build/outputs/apk/release || true; exit 1; }
+          cp "$SRC" android/app/build/outputs/apk/release/kgsport.apk
+          ls -l android/app/build/outputs/apk/release
+
       - name: Commit updated web assets
         run: |
           set -e
@@ -163,12 +171,12 @@ jobs:
       - name: Upload APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: android/app/build/outputs/apk/release/app-release.apk
+          files: android/app/build/outputs/apk/release/kgsport.apk
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
           body: |
             Rebuilt from web source alekcangp/kgsport@${{ env.WEB_COMMIT }} ("${{ env.WEB_SUBJECT }}").
-            APK asset `app-release.apk` (signed release build).
+            APK asset `kgsport.apk` (signed release build).
           token: ${{ secrets.GITHUB_TOKEN }}
           make_latest: true
           overwrite_files: true
