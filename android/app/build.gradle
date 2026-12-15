@@ -35,6 +35,10 @@ android {
             }
         }
     }
+    buildFeatures {
+        // BuildConfig.VERSION_NAME нужен для тега KgsApp/<версия> в User-Agent.
+        buildConfig true
+    }
     buildTypes {
         release {
             if (keystorePropertiesFile.exists()) {
