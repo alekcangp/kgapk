@@ -92,6 +92,7 @@ public class MainActivity extends BridgeActivity {
 
         installDiagnostics(webView);
         webView.addJavascriptInterface(new SystemBars(), "KgsTheme");
+        webView.addJavascriptInterface(new AppVersion(), "KgsAppVersion");
         webView.setDownloadListener(new DownloadListener() {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition,
@@ -99,6 +100,14 @@ public class MainActivity extends BridgeActivity {
                 new Thread(() -> saveDownload(url, contentDisposition)).start();
             }
         });
+    }
+
+    /** Версия установленного APK для проверки обновлений на сайте. */
+    private static class AppVersion {
+        @JavascriptInterface
+        public String getVersion() {
+            return BuildConfig.VERSION_NAME;
+        }
     }
 
     private class SystemBars {
