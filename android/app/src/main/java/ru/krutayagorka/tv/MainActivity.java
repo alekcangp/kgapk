@@ -80,7 +80,10 @@ public class MainActivity extends BridgeActivity {
 
         String userAgent = webView.getSettings().getUserAgentString();
         if (userAgent != null && !userAgent.contains("KgsTV/")) {
-            webView.getSettings().setUserAgentString(userAgent + " KgsTV/2.0");
+            // KgsTV/2.0 — маркер APK-сборки, KgsApp/<версия> — версия приложения
+            // для проверки обновлений на сайте.
+            webView.getSettings().setUserAgentString(
+                userAgent + " KgsTV/2.0 KgsApp/" + BuildConfig.VERSION_NAME);
         }
 
         webView.setBackgroundColor(Color.parseColor("#102536"));
@@ -92,7 +95,6 @@ public class MainActivity extends BridgeActivity {
 
         installDiagnostics(webView);
         webView.addJavascriptInterface(new SystemBars(), "KgsTheme");
-        webView.addJavascriptInterface(new AppVersion(), "KgsAppVersion");
         webView.setDownloadListener(new DownloadListener() {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition,
@@ -100,14 +102,6 @@ public class MainActivity extends BridgeActivity {
                 new Thread(() -> saveDownload(url, contentDisposition)).start();
             }
         });
-    }
-
-    /** Версия установленного APK для проверки обновлений на сайте. */
-    private static class AppVersion {
-        @JavascriptInterface
-        public String getVersion() {
-            return BuildConfig.VERSION_NAME;
-        }
     }
 
     private class SystemBars {
