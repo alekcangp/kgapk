@@ -4,9 +4,11 @@ import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.UiModeManager;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -81,11 +83,15 @@ public class MainActivity extends BridgeActivity {
         }
 
         String userAgent = webView.getSettings().getUserAgentString();
-        if (userAgent != null && !userAgent.contains("KgsTV/")) {
-            // KgsTV/2.0 — маркер APK-сборки, KgsApp/<версия> — версия приложения
-            // для проверки обновлений на сайте.
-            webView.getSettings().setUserAgentString(
-                userAgent + " KgsTV/2.0 KgsApp/" + BuildConfig.VERSION_NAME);
+        if (userAgent != null && !userAgent.contains("KgsApp/")) {
+            // KgsApp/<версия> — версия приложения для проверки обновлений на сайте.
+            // KgsTV/2.0 — метка «это телевизор». На смартфоне метки нет: иначе
+            // веб-часть прячет кнопки, которые на телефоне нужны.
+            String suffix = " KgsApp/" + BuildConfig.VERSION_NAME;
+            if (isTelevision()) {
+                suffix = " KgsTV/2.0" + suffix;
+            }
+            webView.getSettings().setUserAgentString(userAgent + suffix);
         }
 
         webView.setBackgroundColor(Color.parseColor("#102536"));
@@ -106,6 +112,21 @@ public class MainActivity extends BridgeActivity {
                 new Thread(() -> saveDownload(url, contentDisposition)).start();
             }
         });
+    }
+
+    /**
+     * Телевизор или ТВ-приставка: режим интерфейса «телевизор» либо устройство
+     * без тачскрина. На смартфоне оба признака ложны.
+     */
+    private boolean isTelevision() {
+        UiModeManager uiModeManager = (UiModeManager) getSystemService(UI_MODE_SERVICE);
+        if (uiModeManager != null
+            && uiModeManager.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) {
+            return true;
+        }
+        PackageManager packageManager = getPackageManager();
+        return packageManager != null
+            && !packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
     }
 
     /**
