@@ -13,7 +13,6 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.view.InputDevice;
@@ -118,9 +117,6 @@ public class MainActivity extends BridgeActivity {
     private volatile int mouseViewWidth;
     private volatile int mouseViewHeight;
     private volatile float mouseDownX, mouseDownY;
-    private volatile float mouseUpX, mouseUpY;
-    private volatile float mouseHoverX, mouseHoverY;
-    private volatile long mouseDownAt, mouseUpAt, mouseHoverAt;
     private volatile boolean mousePressed;
     private volatile int mouseButton;
 
@@ -136,51 +132,6 @@ public class MainActivity extends BridgeActivity {
     }
 
     private class MouseBridge {
-        @JavascriptInterface
-        public float getLastDownX() {
-            return mouseDownX;
-        }
-
-        @JavascriptInterface
-        public float getLastDownY() {
-            return mouseDownY;
-        }
-
-        @JavascriptInterface
-        public long getLastDownAgeMs() {
-            return mouseDownAt == 0 ? -1 : SystemClock.uptimeMillis() - mouseDownAt;
-        }
-
-        @JavascriptInterface
-        public float getLastUpX() {
-            return mouseUpX;
-        }
-
-        @JavascriptInterface
-        public float getLastUpY() {
-            return mouseUpY;
-        }
-
-        @JavascriptInterface
-        public long getLastUpAgeMs() {
-            return mouseUpAt == 0 ? -1 : SystemClock.uptimeMillis() - mouseUpAt;
-        }
-
-        @JavascriptInterface
-        public float getLastHoverX() {
-            return mouseHoverX;
-        }
-
-        @JavascriptInterface
-        public float getLastHoverY() {
-            return mouseHoverY;
-        }
-
-        @JavascriptInterface
-        public long getLastHoverAgeMs() {
-            return mouseHoverAt == 0 ? -1 : SystemClock.uptimeMillis() - mouseHoverAt;
-        }
-
         @JavascriptInterface
         public float getViewWidth() {
             return mouseViewWidth;
@@ -240,20 +191,15 @@ public class MainActivity extends BridgeActivity {
         webView.getLocationInWindow(loc);
         float localX = ev.getX() - loc[0];
         float localY = ev.getY() - loc[1];
-        long now = SystemClock.uptimeMillis();
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 mouseDownX = localX;
                 mouseDownY = localY;
-                mouseDownAt = now;
                 mousePressed = true;
                 mouseButton = domButton(ev.getButtonState());
                 dispatchPageEvent(webView, "KgsMousePress", localX, localY, mouseButton);
                 break;
             case MotionEvent.ACTION_UP:
-                mouseUpX = localX;
-                mouseUpY = localY;
-                mouseUpAt = now;
                 boolean tapped = mousePressed
                         && Math.abs(localX - mouseDownX) < 24f
                         && Math.abs(localY - mouseDownY) < 24f;
@@ -265,16 +211,7 @@ public class MainActivity extends BridgeActivity {
                 }
                 mouseButton = 0;
                 break;
-            case MotionEvent.ACTION_HOVER_ENTER:
-            case MotionEvent.ACTION_HOVER_MOVE:
-                mouseHoverX = localX;
-                mouseHoverY = localY;
-                mouseHoverAt = now;
-                break;
             case MotionEvent.ACTION_SCROLL: {
-                mouseHoverX = localX;
-                mouseHoverY = localY;
-                mouseHoverAt = now;
                 // Один щелчок колеса — как 100 пикселей прокрутки в браузере.
                 float scroll = ev.getAxisValue(MotionEvent.AXIS_VSCROLL);
                 if (scroll != 0f) dispatchPageWheel(webView, localX, localY, scroll * 100f);
