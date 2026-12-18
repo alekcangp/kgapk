@@ -122,6 +122,7 @@ public class MainActivity extends BridgeActivity {
     private volatile float mouseHoverX, mouseHoverY;
     private volatile long mouseDownAt, mouseUpAt, mouseHoverAt;
     private volatile boolean mousePressed;
+    private volatile int mouseButton;
 
     private void installMouseBridge(WebView webView) {
         mouseWebView = webView;
@@ -196,14 +197,22 @@ public class MainActivity extends BridgeActivity {
      * JS сам решает, что нужно: если страница уже получила нажатие
      * в этой точке, повторное событие не отправляется.
      */
-    private void dispatchPageEvent(WebView webView, String name, float viewX, float viewY) {
+    private void dispatchPageEvent(WebView webView, String name, float viewX, float viewY, int button) {
         String script = "window." + name + "&&window." + name + "("
-                + Float.toString(viewX) + "," + Float.toString(viewY) + ")";
+                + Float.toString(viewX) + "," + Float.toString(viewY) + ","
+                + Integer.toString(button) + ")";
         try {
             webView.evaluateJavascript(script, null);
         } catch (Exception ignored) {
             // страница ещё не готова — пропускаем
         }
+    }
+
+    /** Кнопка мыши в терминах DOM: 0 — левая, 1 — средняя, 2 — правая. */
+    private static int domButton(int buttonState) {
+        if ((buttonState & MotionEvent.BUTTON_SECONDARY) != 0) return 2;
+        if ((buttonState & MotionEvent.BUTTON_TERTIARY) != 0) return 1;
+        return 0;
     }
 
     private static boolean isMouseSource(MotionEvent ev) {
@@ -226,7 +235,8 @@ public class MainActivity extends BridgeActivity {
                 mouseDownY = localY;
                 mouseDownAt = now;
                 mousePressed = true;
-                dispatchPageEvent(webView, "KgsMousePress", localX, localY);
+                mouseButton = domButton(ev.getButtonState());
+                dispatchPageEvent(webView, "KgsMousePress", localX, localY, mouseButton);
                 break;
             case MotionEvent.ACTION_UP:
                 mouseUpX = localX;
@@ -237,10 +247,11 @@ public class MainActivity extends BridgeActivity {
                         && Math.abs(localY - mouseDownY) < 24f;
                 mousePressed = false;
                 if (tapped) {
-                    dispatchPageEvent(webView, "KgsMouseTap", localX, localY);
+                    dispatchPageEvent(webView, "KgsMouseTap", localX, localY, mouseButton);
                 } else {
-                    dispatchPageEvent(webView, "KgsMouseEnd", localX, localY);
+                    dispatchPageEvent(webView, "KgsMouseEnd", localX, localY, mouseButton);
                 }
+                mouseButton = 0;
                 break;
             case MotionEvent.ACTION_HOVER_ENTER:
             case MotionEvent.ACTION_HOVER_MOVE:
