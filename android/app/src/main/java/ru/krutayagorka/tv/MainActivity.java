@@ -98,6 +98,7 @@ public class MainActivity extends BridgeActivity {
         installDiagnostics(webView);
         installMouseBridge(webView);
         webView.addJavascriptInterface(new SystemBars(), "KgsTheme");
+        webView.addJavascriptInterface(new ShareBridge(), "KgsShare");
         webView.setDownloadListener(new DownloadListener() {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition,
@@ -129,6 +130,26 @@ public class MainActivity extends BridgeActivity {
             mouseViewHeight = v.getHeight();
         });
         webView.addJavascriptInterface(new MouseBridge(), "KgsMouse");
+    }
+
+    /** Окно «Поделиться» системными средствами Android: в WebView его нет. */
+    private class ShareBridge {
+        @JavascriptInterface
+        public void shareLink(String url, String title) {
+            if (url == null || url.isEmpty()) return;
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, url);
+            if (title != null && !title.isEmpty()) send.putExtra(Intent.EXTRA_SUBJECT, title);
+            runOnUiThread(() -> {
+                try {
+                    startActivity(Intent.createChooser(send, "Поделиться"));
+                } catch (Exception e) {
+                    // На TV приложений для отправки может не быть.
+                    toast("Не удалось открыть «Поделиться»");
+                }
+            });
+        }
     }
 
     private class MouseBridge {
