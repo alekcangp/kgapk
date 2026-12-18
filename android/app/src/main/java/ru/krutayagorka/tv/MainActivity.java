@@ -109,9 +109,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Временная диагностика мыши на ТВ: запоминает координаты последних
-     * нажатия, отпускания и наведения, чтобы JS-оверлей мог сравнить их с
-     * координатами событий WebView. Координаты не меняются.
+     * Мышь на ТВ: наведение приходит с верными координатами, а нажатие в
+     * правой половине — с неверными. Поэтому по отпусканию кнопки мыши
+     * нативный слой отправляет в JS настоящую точку клика в пикселях WebView
+     * (window.KgsMouseTap). JS сам переводит её в CSS-пиксели страницы.
      */
     private volatile WebView mouseWebView;
     private volatile int mouseViewWidth;
@@ -120,6 +121,7 @@ public class MainActivity extends BridgeActivity {
     private volatile float mouseUpX, mouseUpY;
     private volatile float mouseHoverX, mouseHoverY;
     private volatile long mouseDownAt, mouseUpAt, mouseHoverAt;
+    private volatile boolean mousePressed;
 
     private void installMouseBridge(WebView webView) {
         mouseWebView = webView;
@@ -189,6 +191,21 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * Отправляет в страницу клик в настоящей точке нажатия.
+     * JS сам решает, нужен ли клик: если страница уже получила нажатие
+     * в этой точке, повторный клик не отправляется.
+     */
+    private void dispatchPageTap(WebView webView, float viewX, float viewY) {
+        String script = "window.KgsMouseTap&&window.KgsMouseTap("
+                + Float.toString(viewX) + "," + Float.toString(viewY) + ")";
+        try {
+            webView.evaluateJavascript(script, null);
+        } catch (Exception ignored) {
+            // страница ещё не готова — пропускаем
+        }
+    }
+
     private static boolean isMouseSource(MotionEvent ev) {
         int source = ev.getSource();
         return (source & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE;
@@ -208,11 +225,19 @@ public class MainActivity extends BridgeActivity {
                 mouseDownX = localX;
                 mouseDownY = localY;
                 mouseDownAt = now;
+                mousePressed = true;
                 break;
             case MotionEvent.ACTION_UP:
                 mouseUpX = localX;
                 mouseUpY = localY;
                 mouseUpAt = now;
+                boolean tapped = mousePressed
+                        && Math.abs(localX - mouseDownX) < 24f
+                        && Math.abs(localY - mouseDownY) < 24f;
+                mousePressed = false;
+                if (tapped) {
+                    dispatchPageTap(webView, localX, localY);
+                }
                 break;
             case MotionEvent.ACTION_HOVER_ENTER:
             case MotionEvent.ACTION_HOVER_MOVE:
