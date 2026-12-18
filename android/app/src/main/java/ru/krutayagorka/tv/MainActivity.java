@@ -1,10 +1,10 @@
 package ru.krutayagorka.tv;
 
 import android.Manifest;
+import android.app.UiModeManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
-import android.content.UiModeManager;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
