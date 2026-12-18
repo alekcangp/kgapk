@@ -15,6 +15,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -94,6 +96,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         installDiagnostics(webView);
+        installMouseBridge(webView);
         webView.addJavascriptInterface(new SystemBars(), "KgsTheme");
         webView.setDownloadListener(new DownloadListener() {
             @Override
@@ -102,6 +105,111 @@ public class MainActivity extends BridgeActivity {
                 new Thread(() -> saveDownload(url, contentDisposition)).start();
             }
         });
+    }
+
+    /**
+     * Координаты мыши на части Android TV приходят в WebView в физических
+     * пикселях. JS-мост ловит это и просит делить координаты до передачи
+     * события в WebView. На корректных WebView масштаб остаётся 0.
+     */
+    private volatile WebView mouseWebView;
+    private volatile int mouseRawX;
+    private volatile int mouseRawY;
+    private volatile int mouseViewWidth;
+    private volatile int mouseViewHeight;
+    private volatile float mouseFixScale;
+
+    private void installMouseBridge(WebView webView) {
+        mouseWebView = webView;
+        mouseViewWidth = webView.getWidth();
+        mouseViewHeight = webView.getHeight();
+        webView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            mouseViewWidth = v.getWidth();
+            mouseViewHeight = v.getHeight();
+        });
+        webView.addJavascriptInterface(new MouseBridge(), "KgsMouse");
+    }
+
+    private class MouseBridge {
+        @JavascriptInterface
+        public float getLastRawX() {
+            return mouseRawX;
+        }
+
+        @JavascriptInterface
+        public float getLastRawY() {
+            return mouseRawY;
+        }
+
+        @JavascriptInterface
+        public float getViewWidth() {
+            return mouseViewWidth;
+        }
+
+        @JavascriptInterface
+        public float getViewHeight() {
+            return mouseViewHeight;
+        }
+
+        @JavascriptInterface
+        public void enableFix(float scale) {
+            if (scale > 1.01f && scale < 10f) mouseFixScale = scale;
+        }
+
+        @JavascriptInterface
+        public boolean isFixEnabled() {
+            return mouseFixScale > 1.01f;
+        }
+    }
+
+    private static boolean isMouseSource(MotionEvent ev) {
+        int source = ev.getSource();
+        return (source & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE;
+    }
+
+    /**
+     * Возвращает копию события с координатами в CSS-пикселях, если JS
+     * подтвердил баг масштаба. Иначе возвращает null — событие идёт как есть.
+     */
+    private MotionEvent prepareMouseEvent(MotionEvent ev) {
+        if (ev == null || !isMouseSource(ev)) return null;
+        WebView webView = mouseWebView;
+        if (webView == null) return null;
+        int[] loc = new int[2];
+        webView.getLocationInWindow(loc);
+        float localX = ev.getX() - loc[0];
+        float localY = ev.getY() - loc[1];
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            mouseRawX = Math.round(localX);
+            mouseRawY = Math.round(localY);
+        }
+        float scale = mouseFixScale;
+        if (!(scale > 1.01f)) return null;
+        MotionEvent copy = MotionEvent.obtain(ev);
+        copy.setLocation(loc[0] + localX / scale, loc[1] + localY / scale);
+        return copy;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        MotionEvent fixed = prepareMouseEvent(ev);
+        if (fixed == null) return super.dispatchTouchEvent(ev);
+        try {
+            return super.dispatchTouchEvent(fixed);
+        } finally {
+            fixed.recycle();
+        }
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        MotionEvent fixed = prepareMouseEvent(ev);
+        if (fixed == null) return super.dispatchGenericMotionEvent(ev);
+        try {
+            return super.dispatchGenericMotionEvent(fixed);
+        } finally {
+            fixed.recycle();
+        }
     }
 
     private class SystemBars {
@@ -453,6 +561,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         removeDiagnostics();
+        mouseWebView = null;
         super.onDestroy();
     }
 
