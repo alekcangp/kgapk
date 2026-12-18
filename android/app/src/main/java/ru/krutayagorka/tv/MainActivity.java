@@ -208,6 +208,18 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Отправляет в страницу колесо мыши: точка под курсором и шаг прокрутки. */
+    private void dispatchPageWheel(WebView webView, float viewX, float viewY, float delta) {
+        String script = "window.KgsMouseWheel&&window.KgsMouseWheel("
+                + Float.toString(viewX) + "," + Float.toString(viewY) + ","
+                + Float.toString(delta) + ")";
+        try {
+            webView.evaluateJavascript(script, null);
+        } catch (Exception ignored) {
+            // страница ещё не готова — пропускаем
+        }
+    }
+
     /** Кнопка мыши в терминах DOM: 0 — левая, 1 — средняя, 2 — правая. */
     private static int domButton(int buttonState) {
         if ((buttonState & MotionEvent.BUTTON_SECONDARY) != 0) return 2;
@@ -259,6 +271,15 @@ public class MainActivity extends BridgeActivity {
                 mouseHoverY = localY;
                 mouseHoverAt = now;
                 break;
+            case MotionEvent.ACTION_SCROLL: {
+                mouseHoverX = localX;
+                mouseHoverY = localY;
+                mouseHoverAt = now;
+                // Один щелчок колеса — как 100 пикселей прокрутки в браузере.
+                float scroll = ev.getAxisValue(MotionEvent.AXIS_VSCROLL);
+                if (scroll != 0f) dispatchPageWheel(webView, localX, localY, scroll * 100f);
+                break;
+            }
             default:
                 break;
         }
