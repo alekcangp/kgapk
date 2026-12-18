@@ -13,6 +13,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.view.InputDevice;
@@ -108,16 +109,17 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Координаты мыши на части Android TV приходят в WebView в физических
-     * пикселях. JS-мост ловит это и просит делить координаты до передачи
-     * события в WebView. На корректных WebView масштаб остаётся 0.
+     * Временная диагностика мыши на ТВ: запоминает координаты последних
+     * нажатия, отпускания и наведения, чтобы JS-оверлей мог сравнить их с
+     * координатами событий WebView. Координаты не меняются.
      */
     private volatile WebView mouseWebView;
-    private volatile int mouseRawX;
-    private volatile int mouseRawY;
     private volatile int mouseViewWidth;
     private volatile int mouseViewHeight;
-    private volatile float mouseFixScale;
+    private volatile float mouseDownX, mouseDownY;
+    private volatile float mouseUpX, mouseUpY;
+    private volatile float mouseHoverX, mouseHoverY;
+    private volatile long mouseDownAt, mouseUpAt, mouseHoverAt;
 
     private void installMouseBridge(WebView webView) {
         mouseWebView = webView;
@@ -132,13 +134,48 @@ public class MainActivity extends BridgeActivity {
 
     private class MouseBridge {
         @JavascriptInterface
-        public float getLastRawX() {
-            return mouseRawX;
+        public float getLastDownX() {
+            return mouseDownX;
         }
 
         @JavascriptInterface
-        public float getLastRawY() {
-            return mouseRawY;
+        public float getLastDownY() {
+            return mouseDownY;
+        }
+
+        @JavascriptInterface
+        public long getLastDownAgeMs() {
+            return mouseDownAt == 0 ? -1 : SystemClock.uptimeMillis() - mouseDownAt;
+        }
+
+        @JavascriptInterface
+        public float getLastUpX() {
+            return mouseUpX;
+        }
+
+        @JavascriptInterface
+        public float getLastUpY() {
+            return mouseUpY;
+        }
+
+        @JavascriptInterface
+        public long getLastUpAgeMs() {
+            return mouseUpAt == 0 ? -1 : SystemClock.uptimeMillis() - mouseUpAt;
+        }
+
+        @JavascriptInterface
+        public float getLastHoverX() {
+            return mouseHoverX;
+        }
+
+        @JavascriptInterface
+        public float getLastHoverY() {
+            return mouseHoverY;
+        }
+
+        @JavascriptInterface
+        public long getLastHoverAgeMs() {
+            return mouseHoverAt == 0 ? -1 : SystemClock.uptimeMillis() - mouseHoverAt;
         }
 
         @JavascriptInterface
@@ -150,16 +187,6 @@ public class MainActivity extends BridgeActivity {
         public float getViewHeight() {
             return mouseViewHeight;
         }
-
-        @JavascriptInterface
-        public void enableFix(float scale) {
-            if (scale > 1.01f && scale < 10f) mouseFixScale = scale;
-        }
-
-        @JavascriptInterface
-        public boolean isFixEnabled() {
-            return mouseFixScale > 1.01f;
-        }
     }
 
     private static boolean isMouseSource(MotionEvent ev) {
@@ -167,49 +194,47 @@ public class MainActivity extends BridgeActivity {
         return (source & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE;
     }
 
-    /**
-     * Возвращает копию события с координатами в CSS-пикселях, если JS
-     * подтвердил баг масштаба. Иначе возвращает null — событие идёт как есть.
-     */
-    private MotionEvent prepareMouseEvent(MotionEvent ev) {
-        if (ev == null || !isMouseSource(ev)) return null;
+    private void recordMouseEvent(MotionEvent ev) {
+        if (ev == null || !isMouseSource(ev)) return;
         WebView webView = mouseWebView;
-        if (webView == null) return null;
+        if (webView == null) return;
         int[] loc = new int[2];
         webView.getLocationInWindow(loc);
         float localX = ev.getX() - loc[0];
         float localY = ev.getY() - loc[1];
-        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            mouseRawX = Math.round(localX);
-            mouseRawY = Math.round(localY);
+        long now = SystemClock.uptimeMillis();
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                mouseDownX = localX;
+                mouseDownY = localY;
+                mouseDownAt = now;
+                break;
+            case MotionEvent.ACTION_UP:
+                mouseUpX = localX;
+                mouseUpY = localY;
+                mouseUpAt = now;
+                break;
+            case MotionEvent.ACTION_HOVER_ENTER:
+            case MotionEvent.ACTION_HOVER_MOVE:
+                mouseHoverX = localX;
+                mouseHoverY = localY;
+                mouseHoverAt = now;
+                break;
+            default:
+                break;
         }
-        float scale = mouseFixScale;
-        if (!(scale > 1.01f)) return null;
-        MotionEvent copy = MotionEvent.obtain(ev);
-        copy.setLocation(loc[0] + localX / scale, loc[1] + localY / scale);
-        return copy;
     }
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        MotionEvent fixed = prepareMouseEvent(ev);
-        if (fixed == null) return super.dispatchTouchEvent(ev);
-        try {
-            return super.dispatchTouchEvent(fixed);
-        } finally {
-            fixed.recycle();
-        }
+        recordMouseEvent(ev);
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent ev) {
-        MotionEvent fixed = prepareMouseEvent(ev);
-        if (fixed == null) return super.dispatchGenericMotionEvent(ev);
-        try {
-            return super.dispatchGenericMotionEvent(fixed);
-        } finally {
-            fixed.recycle();
-        }
+        recordMouseEvent(ev);
+        return super.dispatchGenericMotionEvent(ev);
     }
 
     private class SystemBars {
