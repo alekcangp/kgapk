@@ -192,12 +192,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Отправляет в страницу клик в настоящей точке нажатия.
-     * JS сам решает, нужен ли клик: если страница уже получила нажатие
-     * в этой точке, повторный клик не отправляется.
+     * Отправляет в страницу событие мыши в настоящей точке нажатия.
+     * JS сам решает, что нужно: если страница уже получила нажатие
+     * в этой точке, повторное событие не отправляется.
      */
-    private void dispatchPageTap(WebView webView, float viewX, float viewY) {
-        String script = "window.KgsMouseTap&&window.KgsMouseTap("
+    private void dispatchPageEvent(WebView webView, String name, float viewX, float viewY) {
+        String script = "window." + name + "&&window." + name + "("
                 + Float.toString(viewX) + "," + Float.toString(viewY) + ")";
         try {
             webView.evaluateJavascript(script, null);
@@ -226,6 +226,7 @@ public class MainActivity extends BridgeActivity {
                 mouseDownY = localY;
                 mouseDownAt = now;
                 mousePressed = true;
+                dispatchPageEvent(webView, "KgsMousePress", localX, localY);
                 break;
             case MotionEvent.ACTION_UP:
                 mouseUpX = localX;
@@ -236,7 +237,9 @@ public class MainActivity extends BridgeActivity {
                         && Math.abs(localY - mouseDownY) < 24f;
                 mousePressed = false;
                 if (tapped) {
-                    dispatchPageTap(webView, localX, localY);
+                    dispatchPageEvent(webView, "KgsMouseTap", localX, localY);
+                } else {
+                    dispatchPageEvent(webView, "KgsMouseEnd", localX, localY);
                 }
                 break;
             case MotionEvent.ACTION_HOVER_ENTER:
