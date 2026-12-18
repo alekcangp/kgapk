@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Заставка при запуске: фон в цвет страницы и картинка по центру без
+     растяжения. Раньше картинка splash.png растягивалась на весь экран, и
+     круглый логотип становился овальным, если пропорции экрана другие. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#102536" />
+        </shape>
+    </item>
+
+    <item>
+        <bitmap
+            android:gravity="center"
+            android:src="@drawable/splash" />
+    </item>
+
+</layer-list>
